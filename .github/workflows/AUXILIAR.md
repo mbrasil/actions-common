@@ -420,7 +420,7 @@ Runs a project's Playwright integration tests, using npm only, against a Pentaho
 
 The build/artifact, service-backed tests, per-browser counts, platform version, CTRF report, Practitest upload, Slack notification and teardown follow the Scheduler workflows. Unlike Scheduler, SQL comes from the **tested Pentaho Server image**, never from the caller's `.github/postgresql` folder. Scheduler-specific POM paths, legacy ZIP assembly commands and frontend checks remain the caller's responsibility.
 
-Both shared workflows use `workflow_call`. Add `pull_request` and `workflow_dispatch` to the **project caller**, as in the example below, so manual runs build and test the selected project branch rather than this actions repository.
+Both shared workflows use `workflow_call`. Add `pull_request` and `workflow_dispatch` to the **project caller**, as in the example below, so manual runs build and test the selected project branch rather than this actions repository. For mandatory master-push tests before publication, enable the [merge workflow's integration gate](COMMON_CHECKS.md#mandatory-playwright-tests-on-merge), which chains these same workflows. `use_pr_build: true` selects the current run's build artifact on push/manual events too; it is not a PR-event restriction.
 
 ### Jobs
 

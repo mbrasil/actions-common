@@ -87,14 +87,18 @@ jobs:
 
 ## 2. `merge.yml` — Merge Workflow
 
-Runs after a PR is merged. Has two independent jobs: a **Snapshot** build (deploys `-SNAPSHOT` artifacts) and optionally a **Release Candidate** build (versioned, tagged, and promoted to Artifactory).
+Runs on pushes selected by the project caller, including after a PR is merged. By default, it retains two independent publication jobs: a **Snapshot** build (deploys `-SNAPSHOT` artifacts) and optionally a **Release Candidate** build (versioned, tagged, and promoted to Artifactory).
+
+With `run_integration_tests: true`, both publication jobs first wait for the existing shared plugin build and Playwright integration workflows. This reuses the PR infrastructure rather than introducing another server or test runner. A failed, cancelled or skipped integration workflow blocks both publication jobs.
 
 ### Jobs
 
 | Job                 | Condition                          | Purpose                                                              |
 |---------------------|------------------------------------|----------------------------------------------------------------------|
-| `snapshot`          | `run_snapshot == true` (default)   | Build & deploy SNAPSHOT artifacts, Sonar scan                        |
-| `release-candidate` | `run_release_candidate == true`    | Version bump, build, deploy RC artifacts, tag Git release            |
+| `integration-build` | `run_integration_tests == true`    | Build the event's commit with `build-plugins.yml` and upload `pentaho-plugins`; no remote publication |
+| `integration-tests` | Integration build succeeded       | Run `integration-tests-npm.yml` against that run's staged plugins |
+| `snapshot`          | `run_snapshot == true` and the optional integration gate passed | Build & deploy SNAPSHOT artifacts, Sonar scan |
+| `release-candidate` | `run_release_candidate == true` and the optional integration gate passed | Version bump, build, deploy RC artifacts, tag Git release |
 
 ### Required Project Files
 
@@ -211,6 +215,62 @@ jobs:
     steps:
       - run: echo "Built version ${{ needs.merge.outputs.current-version }}"
 ```
+
+### Mandatory Playwright Tests on Merge
+
+Enable the gate in the project caller. The trigger belongs to the project repository; changing this shared workflow alone does not enable merge runs in consumers.
+
+```yaml
+# .github/workflows/merge.yml (in your project repo)
+name: Merge
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  merge:
+    uses: pentaho/actions-common/.github/workflows/merge.yml@stable
+    secrets: inherit
+    with:
+      base_version: "[11.1.0.0-1,11.1.0.0-999]"
+      run_integration_tests: true
+      integration_required_plugins: my-plugin
+      integration_working_directory: automation
+      integration_server_context: sample
+```
+
+Replace the plugin, test directory and context with the project's existing PR settings. Keep `run_integration_tests: true` unconditional for master pushes: do not reuse PR label gates or path filters. Do not add a concurrency group to this merge caller; GitHub replaces pending runs in a group even with `cancel-in-progress: false`, which would drop mandatory merge tests.
+
+The integration build checks out the pushed commit and builds the whole reactor by default. `integration_mvn_directives` can select the project's build scope independently of publication change detection. It runs the existing `mvn clean install` path, not `deploy`; Maven's existing local-cache behavior is unchanged. Projects that already need extra staging can forward their existing command through `integration_post_build_command`.
+
+Tests always use `use_pr_build: true`. Despite the input name, it downloads `pentaho-plugins` from the **current workflow run** on push and manual events as well as PR events. The existing fixture action mounts those plugins over the server's bundled plugin directories. No Artifactory plugin download or fallback to bundled plugins is selected by this gate. Set `integration_required_plugins` to catch missing expected plugins.
+
+The gate tests the commit-built plugins; the existing publication jobs subsequently rebuild for SNAPSHOT or versioned RC publication. It does not claim to test the final version-rewritten RC bytes. Any separate npm/image publication job in the project caller must also depend on this merge job and must not bypass its failure with `always()`.
+
+For a wiring-only manual run without publication or tagging, set **both** `run_snapshot: false` and `run_release_candidate: false`, leaving `run_integration_tests: true`. Use **Re-run all jobs** rather than only failed jobs, following the existing integration volume lifecycle.
+
+#### Integration Inputs
+
+All are optional; existing callers are unchanged unless they enable `run_integration_tests`.
+
+| Input | Default | Forwarded behavior |
+|-------|---------|--------------------|
+| `run_integration_tests` | `false` | Enable the plugin build, Playwright tests and publication gate |
+| `integration_mvn_directives` | `""` | `build-plugins.additional_mvn_directives`; empty builds the whole reactor |
+| `integration_post_build_command` | `""` | `build-plugins.post_build_command` for existing project-specific staging |
+| `integration_node_version` | `""` | `build-plugins.node_version`; empty keeps the build container runtime |
+| `integration_working_directory` | `automation` | `integration-tests-npm.working_directory` |
+| `integration_required_plugins` | `""` | `integration-tests-npm.required_plugins`; set expected plugin folders |
+| `integration_server_image` | `""` | `integration-tests-npm.server_image`; empty keeps the shared pdia-master image |
+| `integration_server_context` | `pentaho` | `integration-tests-npm.server_context` |
+| `integration_playwright_project` | `all` | `integration-tests-npm.playwright_project` |
+| `integration_test_script` | `test` | `integration-tests-npm.test_script` |
+| `integration_test_args` | `""` | `integration-tests-npm.test_args` |
+| `integration_results_path` | `""` | `integration-tests-npm.results_path`; empty keeps its report default |
+| `integration_apply_custom_locales` | `false` | `integration-tests-npm.apply_custom_locales` |
+
+The existing `container_image`, `slack_channels` and `ms_teams_webhook_secret_name` inputs are also forwarded where applicable. Build/test timeouts, reporting and cleanup retain the existing shared workflow defaults. The new build/test jobs request only `contents: read` and `actions: read`; existing publication permissions remain the caller's responsibility.
 
 ---
 
