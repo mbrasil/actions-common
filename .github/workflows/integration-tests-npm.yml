@@ -117,6 +117,11 @@ on:
         type: string
         required: false
         description: "Image to be used"
+      read_only_maven_cache:
+        type: boolean
+        required: false
+        default: false
+        description: "Mount the test job's existing Maven cache read-only"
       slack_channels:
         type: string
         required: false
@@ -329,7 +334,7 @@ jobs:
         --memory=6g
         --shm-size=2g
       volumes:
-        - /home/runner/caches/pentaho/.m2:/root/.m2
+        - ${{ inputs.read_only_maven_cache && '/home/runner/caches/pentaho/.m2:/root/.m2:ro' || '/home/runner/caches/pentaho/.m2:/root/.m2' }}
         - ${{ format('/home/runner/caches/pentaho/{0}/{1}', github.repository, github.run_id) }}:/volume
 
     services:

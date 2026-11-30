@@ -1550,6 +1550,7 @@ describe("merge_playwright_gate", () => {
     for (const [input, target] of Object.entries({
       integration_mvn_directives: "additional_mvn_directives",
       integration_post_build_command: "post_build_command",
+      integration_pre_build_command: "pre_build_command",
       integration_node_version: "node_version",
       integration_required_plugins: "required_plugins",
       integration_working_directory: "working_directory",
@@ -1582,5 +1583,20 @@ describe("merge_playwright_gate", () => {
         }
       }
     }
+  });
+
+  test("uses a private integration build cache with opt-in preparation", () => {
+    assert.ok(build.includes("read_only_maven_cache: true"));
+    assert.ok(tests.includes("read_only_maven_cache: true"));
+    const builder = fs.readFileSync(path.join(ROOT, ".github/workflows/build-plugins.yml"), "utf8");
+    assert.match(builder, /read_only_maven_cache:\s+type: boolean\s+required: false\s+default: false/);
+    assert.ok(builder.includes("'/home/runner/caches/pentaho/.m2:/runner-maven-cache:ro'"));
+    assert.ok(builder.includes("|| '/home/runner/caches/pentaho/.m2:/root/.m2'"));
+    assert.ok(builder.includes("if: ${{ inputs.pre_build_command != '' }}"));
+    assert.ok(builder.includes('run: bash -euo pipefail -c "$PRE_BUILD_COMMAND"'));
+    assertLess(indexOf(builder, "- name: Prepare build"), indexOf(builder, "- name: Build\n"));
+    const runner = fs.readFileSync(path.join(ROOT, ".github/workflows/integration-tests-npm.yml"), "utf8");
+    assert.match(runner, /read_only_maven_cache:\s+type: boolean\s+required: false\s+default: false/);
+    assert.ok(runner.includes("'/home/runner/caches/pentaho/.m2:/root/.m2:ro'"));
   });
 });

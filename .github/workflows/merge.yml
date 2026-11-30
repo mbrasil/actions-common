@@ -128,6 +128,11 @@ on:
         required: false
         default: ""
         description: "Optional staging commands forwarded to build-plugins.post_build_command"
+      integration_pre_build_command:
+        type: string
+        required: false
+        default: ""
+        description: "Optional preparation forwarded to build-plugins.pre_build_command; the shared Maven cache is read-only at /runner-maven-cache"
       integration_node_version:
         type: string
         required: false
@@ -230,6 +235,8 @@ jobs:
     with:
       additional_mvn_directives: ${{ inputs.integration_mvn_directives }}
       post_build_command: ${{ inputs.integration_post_build_command }}
+      pre_build_command: ${{ inputs.integration_pre_build_command }}
+      read_only_maven_cache: true
       node_version: ${{ inputs.integration_node_version }}
       container_image: ${{ inputs.container_image }}
 
@@ -253,6 +260,7 @@ jobs:
       test_args: ${{ inputs.integration_test_args }}
       results_path: ${{ inputs.integration_results_path }}
       apply_custom_locales: ${{ inputs.integration_apply_custom_locales }}
+      read_only_maven_cache: true
       container_image: ${{ inputs.container_image }}
       slack_channels: ${{ inputs.slack_channels }}
       ms_teams_webhook_secret_name: ${{ inputs.ms_teams_webhook_secret_name }}

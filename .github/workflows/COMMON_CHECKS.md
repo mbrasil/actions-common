@@ -242,7 +242,7 @@ jobs:
 
 Replace the plugin, test directory and context with the project's existing PR settings. Keep `run_integration_tests: true` unconditional for master pushes: do not reuse PR label gates or path filters. Do not add a concurrency group to this merge caller; GitHub replaces pending runs in a group even with `cancel-in-progress: false`, which would drop mandatory merge tests.
 
-The integration build checks out the pushed commit and builds the whole reactor by default. `integration_mvn_directives` can select the project's build scope independently of publication change detection. It runs the existing `mvn clean install` path, not `deploy`; Maven's existing local-cache behavior is unchanged. Projects that already need extra staging can forward their existing command through `integration_post_build_command`.
+The integration build checks out the pushed commit and builds the whole reactor by default. `integration_mvn_directives` can select the project's build scope independently of publication change detection. It runs the existing `mvn clean install` path, not `deploy`, using a private `/root/.m2`; the shared Maven cache is mounted read-only at `/runner-maven-cache`. Optional project preparation (such as seeding valid release POMs into the private repository) can be forwarded through `integration_pre_build_command`. Projects that already need extra staging can forward their existing command through `integration_post_build_command`. Existing PR builds keep their cache behavior unless they opt into `build-plugins.read_only_maven_cache`.
 
 Tests always use `use_pr_build: true`. Despite the input name, it downloads `pentaho-plugins` from the **current workflow run** on push and manual events as well as PR events. The existing fixture action mounts those plugins over the server's bundled plugin directories. No Artifactory plugin download or fallback to bundled plugins is selected by this gate. Set `integration_required_plugins` to catch missing expected plugins.
 
@@ -259,6 +259,7 @@ All are optional; existing callers are unchanged unless they enable `run_integra
 | `run_integration_tests` | `false` | Enable the plugin build, Playwright tests and publication gate |
 | `integration_mvn_directives` | `""` | `build-plugins.additional_mvn_directives`; empty builds the whole reactor |
 | `integration_post_build_command` | `""` | `build-plugins.post_build_command` for existing project-specific staging |
+| `integration_pre_build_command` | `""` | `build-plugins.pre_build_command`; optional preparation before Maven, with the shared cache read-only |
 | `integration_node_version` | `""` | `build-plugins.node_version`; empty keeps the build container runtime |
 | `integration_working_directory` | `automation` | `integration-tests-npm.working_directory` |
 | `integration_required_plugins` | `""` | `integration-tests-npm.required_plugins`; set expected plugin folders |

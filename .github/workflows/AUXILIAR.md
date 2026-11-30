@@ -489,6 +489,7 @@ The `setup` job reads the scripts from the Pentaho Server image, so the reposito
 | `results_path`                 | string  | No       | `""`    | Newline-separated, repository-relative result paths uploaded as `<artifact_prefix>-results` (e.g. `**/automation/playwright-report/`); empty uploads `<working_directory>/**/playwright-report/`. `node_modules` is always excluded |
 | `artifact_prefix`              | string  | No       | `<repo>-it-<run_id>-<run_attempt>` | Prefix of the `-results`, `-server-logs` and (on test failure) `-startup-server-logs` artifacts |
 | `container_image`              | string  | No       | `vars.PDIA_AC_CONTAINER_IMAGE` | Docker image override |
+| `read_only_maven_cache`         | boolean | No       | `false` | Mount the test job's existing `.m2` cache read-only; enabled by the shared merge gate |
 | `slack_channels`               | string  | No       |         | Destination accepted by `hv-actions/slack-action`; empty skips Slack |
 | `slack_title`                  | string  | No       | `""`    | Override the integration-test notification title; default is `Pentaho Plugin Integration Tests` |
 | `slack_status_icons`           | boolean | No       | `false` | Add success/failure/cancelled/skipped status icons to integration-test Slack messages |
@@ -787,6 +788,8 @@ Builds a Maven project with `-DbiserverHome`, so the plugin assemblies unzip the
 | `additional_mvn_directives` | string  | No       | `""`    | Maven arguments (e.g. `-f <pom>`, `-pl <modules> -am`); shell-style quotes and newlines work, shell expansion does not; empty builds the whole reactor |
 | `run_unit_tests`            | boolean | No       | `false` | Run and report unit tests (`-DskipTests=false -Daudit -Dmaven.test.failure.ignore=false`) using a pinned `dorny/test-reporter` revision that retries transient 404s when updating a newly created check run. The caller must grant `checks: write` |
 | `post_build_command`        | string  | No       | `""`    | Bash commands run after the build with `MAVEN_SETTINGS_FILE` and `PLUGINS_DIR` set (e.g. build and unzip an extra assembly) |
+| `pre_build_command`         | string  | No       | `""`    | Optional preparation before Maven, with `MAVEN_SETTINGS_FILE` set; runs with `bash -euo pipefail` |
+| `read_only_maven_cache`      | boolean | No       | `false` | Mount the shared `.m2` at `/runner-maven-cache:ro` instead of `/root/.m2`; Maven uses the private `/root/.m2` |
 | `node_version`              | string  | No       | `""`    | Install this Node version first, before npm authentication, Maven and the post-build command; no post-build command is required |
 | `artifact_retention_days`   | number  | No       | `5`     | Retention of the uploaded plugin artifact |
 | `timeout_minutes`           | number  | No       | `60`    | Build job timeout |
