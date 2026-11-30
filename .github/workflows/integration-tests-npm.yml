@@ -390,6 +390,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
+          # Temporary PR #98 validation only; source matches the plugin build exactly.
+          repository: ${{ github.workflow == 'Validate shared merge flow' && 'pentaho/pentaho-analyzer' || github.repository }}
+          ref: ${{ github.workflow == 'Validate shared merge flow' && 'b3ddcb5fc92b7f90515975b801128a0f815daf14' || github.sha }}
+          token: ${{ github.workflow == 'Validate shared merge flow' && secrets.HV_ACTIONS_GIT_TOKEN || github.token }}
           persist-credentials: false
 
       - name: Configure npm workspace

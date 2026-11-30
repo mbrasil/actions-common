@@ -111,6 +111,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
+          # Temporary PR #98 validation only; normal callers keep their event's source.
+          repository: ${{ github.workflow == 'Validate shared merge flow' && 'pentaho/pentaho-analyzer' || github.repository }}
+          ref: ${{ github.workflow == 'Validate shared merge flow' && 'b3ddcb5fc92b7f90515975b801128a0f815daf14' || github.sha }}
           fetch-depth: 0
           fetch-tags: true
           token: ${{ secrets.HV_ACTIONS_GIT_TOKEN || github.token }}
