@@ -1529,74 +1529,28 @@ describe("WorkflowScripts", () => {
   });
 });
 
-describe("merge_playwright_gate", () => {
-  const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/merge.yml"), "utf8");
-  const build = workflow.slice(indexOf(workflow, "\n  integration-build:"), indexOf(workflow, "\n  integration-tests:"));
-  const tests = workflow.slice(indexOf(workflow, "\n  integration-tests:"), indexOf(workflow, "\n  snapshot:"));
-
-  test("reuses current-run plugins without changing legacy defaults", () => {
-    assert.match(workflow, /run_integration_tests:\s+type: boolean\s+required: false\s+default: false/);
-    assert.ok(build.includes("if: ${{ inputs.run_integration_tests }}"));
-    assert.ok(build.includes("uses: ./.github/workflows/build-plugins.yml"));
-    assert.ok(tests.includes("needs: integration-build"));
-    assert.ok(tests.includes("uses: ./.github/workflows/integration-tests-npm.yml"));
-    assert.ok(tests.includes("use_pr_build: true"));
-    assert.doesNotMatch(build + tests, /continue-on-error:|plugins_artifacts:|run_unit_tests: true/);
-    assert.doesNotMatch(workflow, /^\s*concurrency:/m);
-    for (const job of [build, tests]) {
-      assert.match(job, /permissions:\s+contents: read\s+actions: read/);
-      assert.ok(job.includes("secrets: inherit"));
-    }
-    for (const [input, target] of Object.entries({
-      integration_mvn_directives: "additional_mvn_directives",
-      integration_post_build_command: "post_build_command",
-      integration_pre_build_command: "pre_build_command",
-      integration_node_version: "node_version",
-      integration_required_plugins: "required_plugins",
-      integration_working_directory: "working_directory",
-      integration_server_image: "server_image",
-      integration_server_context: "server_context",
-      integration_playwright_project: "playwright_project",
-      integration_test_script: "test_script",
-      integration_test_args: "test_args",
-      integration_results_path: "results_path",
-      integration_apply_custom_locales: "apply_custom_locales",
-    })) {
-      assert.ok((build + tests).includes(`${target}: \${{ inputs.${input} }}`), `Missing binding: ${input}`);
-    }
-  });
-
-  test("blocks both publication jobs unless the enabled gate succeeds", () => {
-    for (const [job, flag] of [["snapshot", "run_snapshot"], ["release-candidate", "run_release_candidate"]]) {
-      const section = workflow.slice(indexOf(workflow, `\n  ${job}:`));
-      assert.match(section, new RegExp(`^\\n  ${job}:\\n    needs: integration-tests\\n`));
-      const expression = section.match(/if: >-\s+\$\{\{([\s\S]*?)\}\}/)[1].trim();
-      const evaluate = new Function("inputs", "result", "cancelled", "return " + expression
-        .replace(/cancelled\(\)/g, "cancelled")
-        .replace(/needs\.integration-tests\.result/g, "result"));
-      for (const enabled of [false, true]) {
-        for (const result of ["success", "failure", "cancelled", "skipped"]) {
-          const inputs = { run_integration_tests: enabled, [flag]: true };
-          assert.equal(evaluate(inputs, result, false), !enabled || result === "success", `${job}: ${enabled}/${result}`);
-          assert.equal(evaluate(inputs, result, true), false, `${job}: cancelled run`);
-          assert.equal(evaluate({ ...inputs, [flag]: false }, result, false), false, `${job}: publication disabled`);
-        }
-      }
-    }
-  });
-
-  test("uses a private integration build cache with opt-in preparation", () => {
-    assert.ok(build.includes("read_only_maven_cache: true"));
-    assert.ok(tests.includes("read_only_maven_cache: true"));
+describe("optional_plugin_cache_helpers", () => {
+  test("preserves the default build cache and makes private storage opt-in", () => {
     const builder = fs.readFileSync(path.join(ROOT, ".github/workflows/build-plugins.yml"), "utf8");
     assert.match(builder, /read_only_maven_cache:\s+type: boolean\s+required: false\s+default: false/);
     assert.ok(builder.includes("'/home/runner/caches/pentaho/.m2:/runner-maven-cache:ro'"));
     assert.ok(builder.includes("|| '/home/runner/caches/pentaho/.m2:/root/.m2'"));
+  });
+
+  test("passes optional preparation through the environment before Maven", () => {
+    const builder = fs.readFileSync(path.join(ROOT, ".github/workflows/build-plugins.yml"), "utf8");
+    assert.match(builder, /pre_build_command:\s+type: string\s+required: false\s+default: ""/);
     assert.ok(builder.includes("if: ${{ inputs.pre_build_command != '' }}"));
+    assert.ok(builder.includes("PRE_BUILD_COMMAND: ${{ inputs.pre_build_command }}"));
+    assert.ok(builder.includes("MAVEN_SETTINGS_FILE: ${{ steps.common-maven.outputs.settings-file-path }}"));
     assert.ok(builder.includes('run: bash -euo pipefail -c "$PRE_BUILD_COMMAND"'));
     assertLess(indexOf(builder, "- name: Prepare build"), indexOf(builder, "- name: Build\n"));
+  });
+
+  test("preserves the test cache default and makes read-only mounting opt-in", () => {
     const runner = fs.readFileSync(path.join(ROOT, ".github/workflows/integration-tests-npm.yml"), "utf8");
     assert.match(runner, /read_only_maven_cache:\s+type: boolean\s+required: false\s+default: false/);
     assert.ok(runner.includes("'/home/runner/caches/pentaho/.m2:/root/.m2:ro'"));
+    assert.ok(runner.includes("|| '/home/runner/caches/pentaho/.m2:/root/.m2'"));
   });
 });

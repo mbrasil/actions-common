@@ -113,76 +113,6 @@ on:
         required: false
         default: false
         description: "Add the npm packages bundled in the build's web apps (embedded sbom/bom.json) to the RC build-info and reindex it in Xray. Also runs when the build step failed after deploying (a failed integration-test check does not unpublish the build-info); the step only warns when it cannot add the modules"
-      run_integration_tests:
-        type: boolean
-        required: false
-        default: false
-        description: "Build and stage this commit's plugins, then require passing Playwright tests before SNAPSHOT or RC deployment"
-      integration_mvn_directives:
-        type: string
-        required: false
-        default: ""
-        description: "Maven arguments for the integration build; empty builds the whole reactor, independently of publication module detection"
-      integration_post_build_command:
-        type: string
-        required: false
-        default: ""
-        description: "Optional staging commands forwarded to build-plugins.post_build_command"
-      integration_pre_build_command:
-        type: string
-        required: false
-        default: ""
-        description: "Optional preparation forwarded to build-plugins.pre_build_command; the shared Maven cache is read-only at /runner-maven-cache"
-      integration_node_version:
-        type: string
-        required: false
-        default: ""
-        description: "Optional Node version for the integration plugin build"
-      integration_working_directory:
-        type: string
-        required: false
-        default: automation
-        description: "Folder with the package.json that runs the Playwright tests"
-      integration_required_plugins:
-        type: string
-        required: false
-        default: ""
-        description: "Plugin folders to verify in the current run's build artifact"
-      integration_server_image:
-        type: string
-        required: false
-        default: ""
-        description: "Pentaho Server image override; empty uses the integration workflow's pdia-master image"
-      integration_server_context:
-        type: string
-        required: false
-        default: pentaho
-        description: "Pentaho Server web application context"
-      integration_playwright_project:
-        type: string
-        required: false
-        default: all
-        description: "Playwright project; all runs every configured project"
-      integration_test_script:
-        type: string
-        required: false
-        default: test
-        description: "npm script that runs the Playwright tests"
-      integration_test_args:
-        type: string
-        required: false
-        default: ""
-        description: "Arguments appended to the integration npm script after --"
-      integration_results_path:
-        type: string
-        required: false
-        default: ""
-        description: "Result artifact paths; empty uses the integration workflow's playwright-report default"
-      integration_apply_custom_locales:
-        type: boolean
-        required: false
-        default: false
-        description: "Apply the existing common-automation-resources locale overrides before the tests"
     outputs:
       current-version:
         value: ${{ jobs.release-candidate.outputs.current-version }}
@@ -224,53 +154,8 @@ env:
 
 jobs:
 
-  integration-build:
-    if: ${{ inputs.run_integration_tests }}
-    name: Build plugins for merge integration tests
-    uses: ./.github/workflows/build-plugins.yml
-    secrets: inherit
-    permissions:
-      contents: read
-      actions: read
-    with:
-      additional_mvn_directives: ${{ inputs.integration_mvn_directives }}
-      post_build_command: ${{ inputs.integration_post_build_command }}
-      pre_build_command: ${{ inputs.integration_pre_build_command }}
-      read_only_maven_cache: true
-      node_version: ${{ inputs.integration_node_version }}
-      container_image: ${{ inputs.container_image }}
-
-  integration-tests:
-    needs: integration-build
-    name: Require merge Playwright integration tests
-    uses: ./.github/workflows/integration-tests-npm.yml
-    secrets: inherit
-    permissions:
-      contents: read
-      actions: read
-    with:
-      # This existing input selects the current run's artifact, including on push events.
-      use_pr_build: true
-      required_plugins: ${{ inputs.integration_required_plugins }}
-      working_directory: ${{ inputs.integration_working_directory }}
-      server_image: ${{ inputs.integration_server_image }}
-      server_context: ${{ inputs.integration_server_context }}
-      playwright_project: ${{ inputs.integration_playwright_project }}
-      test_script: ${{ inputs.integration_test_script }}
-      test_args: ${{ inputs.integration_test_args }}
-      results_path: ${{ inputs.integration_results_path }}
-      apply_custom_locales: ${{ inputs.integration_apply_custom_locales }}
-      read_only_maven_cache: true
-      container_image: ${{ inputs.container_image }}
-      slack_channels: ${{ inputs.slack_channels }}
-      ms_teams_webhook_secret_name: ${{ inputs.ms_teams_webhook_secret_name }}
-
   snapshot:
-    needs: integration-tests
-    # !cancelled() permits the legacy path when the optional test jobs were skipped.
-    if: >-
-      ${{ !cancelled() && inputs.run_snapshot == true &&
-          (!inputs.run_integration_tests || needs.integration-tests.result == 'success') }}
+    if: ${{ inputs.run_snapshot == true }}
     name: Update Snapshots
     runs-on: [ k8s, orl-lab ]
     container:
@@ -364,10 +249,7 @@ jobs:
           report: true
 
   release-candidate:
-    needs: integration-tests
-    if: >-
-      ${{ !cancelled() && inputs.run_release_candidate == true &&
-          (!inputs.run_integration_tests || needs.integration-tests.result == 'success') }}
+    if: ${{ inputs.run_release_candidate == true }}
     name: Build Release Candidate
 
     runs-on: [ k8s, orl-lab ]

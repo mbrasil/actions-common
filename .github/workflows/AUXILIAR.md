@@ -420,7 +420,7 @@ Runs a project's Playwright integration tests, using npm only, against a Pentaho
 
 The build/artifact, service-backed tests, per-browser counts, platform version, CTRF report, Practitest upload, Slack notification and teardown follow the Scheduler workflows. Unlike Scheduler, SQL comes from the **tested Pentaho Server image**, never from the caller's `.github/postgresql` folder. Scheduler-specific POM paths, legacy ZIP assembly commands and frontend checks remain the caller's responsibility.
 
-Both shared workflows use `workflow_call`. Add `pull_request` and `workflow_dispatch` to the **project caller**, as in the example below, so manual runs build and test the selected project branch rather than this actions repository. For mandatory master-push tests before publication, enable the [merge workflow's integration gate](COMMON_CHECKS.md#mandatory-playwright-tests-on-merge), which chains these same workflows. `use_pr_build: true` selects the current run's build artifact on push/manual events too; it is not a PR-event restriction.
+Both shared workflows use `workflow_call`. Add `pull_request` and `workflow_dispatch` to the **project caller**, as in the example below, so manual runs build and test the selected project branch rather than this actions repository. `use_pr_build: true` selects the current run's build artifact on push/manual events too; it is not a PR-event restriction. For merge gating, keep orchestration in that caller: prepare plugins, run these tests with `needs: build`, then call the unchanged `merge.yml` with `needs: integration-tests`. Do not bypass failed dependencies with `always()`. Mandatory master-push callers must not use path/label gates or concurrency groups that can replace pending runs.
 
 ### Jobs
 
@@ -489,7 +489,7 @@ The `setup` job reads the scripts from the Pentaho Server image, so the reposito
 | `results_path`                 | string  | No       | `""`    | Newline-separated, repository-relative result paths uploaded as `<artifact_prefix>-results` (e.g. `**/automation/playwright-report/`); empty uploads `<working_directory>/**/playwright-report/`. `node_modules` is always excluded |
 | `artifact_prefix`              | string  | No       | `<repo>-it-<run_id>-<run_attempt>` | Prefix of the `-results`, `-server-logs` and (on test failure) `-startup-server-logs` artifacts |
 | `container_image`              | string  | No       | `vars.PDIA_AC_CONTAINER_IMAGE` | Docker image override |
-| `read_only_maven_cache`         | boolean | No       | `false` | Mount the test job's existing `.m2` cache read-only; enabled by the shared merge gate |
+| `read_only_maven_cache`         | boolean | No       | `false` | Opt in to mounting the test job's existing `.m2` cache read-only; existing callers are unchanged |
 | `slack_channels`               | string  | No       |         | Destination accepted by `hv-actions/slack-action`; empty skips Slack |
 | `slack_title`                  | string  | No       | `""`    | Override the integration-test notification title; default is `Pentaho Plugin Integration Tests` |
 | `slack_status_icons`           | boolean | No       | `false` | Add success/failure/cancelled/skipped status icons to integration-test Slack messages |
