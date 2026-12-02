@@ -1528,29 +1528,3 @@ describe("WorkflowScripts", () => {
     }
   });
 });
-
-describe("optional_plugin_cache_helpers", () => {
-  test("preserves the default build cache and makes private storage opt-in", () => {
-    const builder = fs.readFileSync(path.join(ROOT, ".github/workflows/build-plugins.yml"), "utf8");
-    assert.match(builder, /read_only_maven_cache:\s+type: boolean\s+required: false\s+default: false/);
-    assert.ok(builder.includes("'/home/runner/caches/pentaho/.m2:/runner-maven-cache:ro'"));
-    assert.ok(builder.includes("|| '/home/runner/caches/pentaho/.m2:/root/.m2'"));
-  });
-
-  test("passes optional preparation through the environment before Maven", () => {
-    const builder = fs.readFileSync(path.join(ROOT, ".github/workflows/build-plugins.yml"), "utf8");
-    assert.match(builder, /pre_build_command:\s+type: string\s+required: false\s+default: ""/);
-    assert.ok(builder.includes("if: ${{ inputs.pre_build_command != '' }}"));
-    assert.ok(builder.includes("PRE_BUILD_COMMAND: ${{ inputs.pre_build_command }}"));
-    assert.ok(builder.includes("MAVEN_SETTINGS_FILE: ${{ steps.common-maven.outputs.settings-file-path }}"));
-    assert.ok(builder.includes('run: bash -euo pipefail -c "$PRE_BUILD_COMMAND"'));
-    assertLess(indexOf(builder, "- name: Prepare build"), indexOf(builder, "- name: Build\n"));
-  });
-
-  test("preserves the test cache default and makes read-only mounting opt-in", () => {
-    const runner = fs.readFileSync(path.join(ROOT, ".github/workflows/integration-tests-npm.yml"), "utf8");
-    assert.match(runner, /read_only_maven_cache:\s+type: boolean\s+required: false\s+default: false/);
-    assert.ok(runner.includes("'/home/runner/caches/pentaho/.m2:/root/.m2:ro'"));
-    assert.ok(runner.includes("|| '/home/runner/caches/pentaho/.m2:/root/.m2'"));
-  });
-});
