@@ -28,6 +28,16 @@ on:
         required: false
         default: ""
         description: "Optional bash commands run after the build; $MAVEN_SETTINGS_FILE and $PLUGINS_DIR (the uploaded system folder) are set"
+      pre_build_command:
+        type: string
+        required: false
+        default: ""
+        description: "Optional preparation commands before Maven; $MAVEN_SETTINGS_FILE is set"
+      read_only_maven_cache:
+        type: boolean
+        required: false
+        default: false
+        description: "Mount the shared Maven cache read-only at /runner-maven-cache and use a private /root/.m2"
       node_version:
         type: string
         required: false
@@ -85,7 +95,7 @@ jobs:
         username: ${{ secrets.PENTAHO_CICD_ONE_USER }}
         password: ${{ secrets.PENTAHO_CICD_ONE_KEY }}
       volumes:
-        - /home/runner/caches/pentaho/.m2:/root/.m2
+        - ${{ inputs.read_only_maven_cache && '/home/runner/caches/pentaho/.m2:/runner-maven-cache:ro' || '/home/runner/caches/pentaho/.m2:/root/.m2' }}
 
     steps:
       - name: Set up Node
@@ -113,6 +123,14 @@ jobs:
           username: ${{ secrets.PENTAHO_CICD_ONE_USER }}
           password: ${{ secrets.PENTAHO_CICD_ONE_KEY }}
           verbose: ${{ inputs.verbose }}
+
+      - name: Prepare build
+        if: ${{ inputs.pre_build_command != '' }}
+        shell: bash
+        env:
+          PRE_BUILD_COMMAND: ${{ inputs.pre_build_command }}
+          MAVEN_SETTINGS_FILE: ${{ steps.common-maven.outputs.settings-file-path }}
+        run: bash -euo pipefail -c "$PRE_BUILD_COMMAND"
 
       - name: Build
         uses: pentaho/actions-common/.github/actions/build-plugins@stable

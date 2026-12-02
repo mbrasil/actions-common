@@ -420,7 +420,9 @@ Runs a project's Playwright integration tests, using npm only, against a Pentaho
 
 The build/artifact, service-backed tests, per-browser counts, platform version, CTRF report, Practitest upload, Slack notification and teardown follow the Scheduler workflows. Unlike Scheduler, SQL comes from the **tested Pentaho Server image**, never from the caller's `.github/postgresql` folder. Scheduler-specific POM paths, legacy ZIP assembly commands and frontend checks remain the caller's responsibility.
 
-Both shared workflows use `workflow_call`. Add `pull_request` and `workflow_dispatch` to the **project caller**, as in the example below, so manual runs build and test the selected project branch rather than this actions repository.
+Both shared workflows use `workflow_call`. Add `pull_request` and `workflow_dispatch` to the **project caller**, as in the example below, so manual runs build and test the selected project branch rather than this actions repository. `use_pr_build: true` selects the current run's build artifact on push/manual events too; it is not a PR-event restriction. For mandatory merge tests, keep orchestration in that caller: prepare plugins, then run these tests with `needs: build`. Mandatory master-push callers must not use path/label gates or concurrency groups that can replace pending runs.
+
+Running tests on merge does not require adding a GitHub publishing workflow or changing build/release ownership. Where Jenkins owns publication, it must require a successful IT run for the same commit SHA if publication must wait for tests; GitHub job dependencies alone do not gate Jenkins. Projects already publishing in GitHub can gate their existing downstream job with `needs: integration-tests`, without bypassing failed dependencies with `always()`.
 
 ### Jobs
 
@@ -490,6 +492,7 @@ The `setup` job reads the scripts from the Pentaho Server image, so the reposito
 | `results_path`                 | string  | No       | `""`    | Newline-separated, repository-relative result paths uploaded as `<artifact_prefix>-results` (e.g. `**/automation/playwright-report/`); empty uploads `<working_directory>/**/playwright-report/`. `node_modules` is always excluded |
 | `artifact_prefix`              | string  | No       | `<repo>-it-<run_id>-<run_attempt>` | Prefix of the `-results`, `-server-logs` and (on test failure) `-startup-server-logs` artifacts |
 | `container_image`              | string  | No       | `vars.PDIA_AC_CONTAINER_IMAGE` | Docker image override |
+| `read_only_maven_cache`         | boolean | No       | `false` | Opt in to mounting the test job's existing `.m2` cache read-only; existing callers are unchanged |
 | `slack_channels`               | string  | No       |         | Destination accepted by `hv-actions/slack-action`; empty skips Slack |
 | `slack_title`                  | string  | No       | `""`    | Override the integration-test notification title; default is `Pentaho Plugin Integration Tests` |
 | `slack_status_icons`           | boolean | No       | `false` | Add success/failure/cancelled/skipped status icons to integration-test Slack messages |
@@ -788,6 +791,8 @@ Builds a Maven project with `-DbiserverHome`, so the plugin assemblies unzip the
 | `additional_mvn_directives` | string  | No       | `""`    | Maven arguments (e.g. `-f <pom>`, `-pl <modules> -am`); shell-style quotes and newlines work, shell expansion does not; empty builds the whole reactor |
 | `run_unit_tests`            | boolean | No       | `false` | Run and report unit tests (`-DskipTests=false -Daudit -Dmaven.test.failure.ignore=false`) using a pinned `dorny/test-reporter` revision that retries transient 404s when updating a newly created check run. The caller must grant `checks: write` |
 | `post_build_command`        | string  | No       | `""`    | Bash commands run after the build with `MAVEN_SETTINGS_FILE` and `PLUGINS_DIR` set (e.g. build and unzip an extra assembly) |
+| `pre_build_command`         | string  | No       | `""`    | Optional preparation before Maven, with `MAVEN_SETTINGS_FILE` set; runs with `bash -euo pipefail` |
+| `read_only_maven_cache`      | boolean | No       | `false` | Mount the shared `.m2` at `/runner-maven-cache:ro` instead of `/root/.m2`; Maven uses the private `/root/.m2` |
 | `node_version`              | string  | No       | `""`    | Install this Node version first, before npm authentication, Maven and the post-build command; no post-build command is required |
 | `artifact_retention_days`   | number  | No       | `5`     | Retention of the uploaded plugin artifact |
 | `timeout_minutes`           | number  | No       | `60`    | Build job timeout |
